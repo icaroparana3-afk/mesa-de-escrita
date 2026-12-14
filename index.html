@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <title>Mesa de escrita</title>
 <meta name="claude:search" content="Mesa de escrita é um app para escrever livros e diários devagar, letra por letra, com uma pena animada. Os livros ficam deitados sobre a mesa de uma biblioteca desenhada, com lareira, janela e uma estante que se enche; ao abrir, o livro se aproxima e as páginas viram quando a folha enche. Tem música ambiente e canto de pássaros que podem ser desligados. Lembra um diário de journaling, caderno digital ou máquina de escrever lenta.">
 <style>
@@ -203,7 +203,7 @@ svg.i{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 .reading .tbar,.reading #tip,.moving .tbar,.moving #tip,.moving #hint{visibility:hidden}
 
 /* leitor */
-#reader{position:fixed;left:0;right:0;top:0;height:var(--vh,100%);z-index:10;display:flex;flex-direction:column}
+#reader{position:fixed;left:0;right:0;top:var(--vt,0px);height:var(--vh,100%);z-index:10;display:flex;flex-direction:column}
 #rbg{position:absolute;inset:0;background:radial-gradient(ellipse at 50% 45%,rgba(25,15,8,.35),rgba(12,7,3,.82))}
 .rbar{position:relative;display:flex;align-items:center;gap:8px;padding:10px max(16px,env(safe-area-inset-right)) 6px max(16px,env(safe-area-inset-left))}
 .rtitle{flex:1;text-align:center;font-size:clamp(22px,3vw,30px);line-height:1.1;color:#fff8ec;text-shadow:0 2px 10px rgba(0,0,0,.6);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -851,7 +851,7 @@ function renderTable(){
  $('#tip').hidden=true;
 }
 let roomTimer;
-function placeBooks(){const el=$('#room');clearTimeout(roomTimer);if(el.clientWidth+'x'+el.clientHeight!==roomKey)roomTimer=setTimeout(()=>{if(!opening&&!closing){planes.clear();renderTable()}},150)}
+function placeBooks(){const el=$('#room');clearTimeout(roomTimer);if(el.clientWidth+'x'+el.clientHeight!==roomKey)roomTimer=setTimeout(()=>{if(!cur&&!opening&&!closing){planes.clear();renderTable()}},150)}
 const bookFontsReady=()=>Promise.all([...new Set(books.map(b=>b.font))].map(fontReady).concat(document.fonts?[document.fonts.load('600 40px Caveat'),document.fonts.load('600 20px Raleway')]:[])).then(()=>{if(!opening&&!closing)renderTable()},()=>{});
 
 /* ---------- livro: paginação ---------- */
@@ -920,21 +920,23 @@ const applyBook=()=>{$('#bw').style.transform=`translate(-50%,-50%) translateY($
 function panToCaret(){
  if(!touchTyping()){if(pan){pan=0;applyBook()}return}
  const c=$('#book .ink')||$('#book .caret');if(!c)return;
- const r=c.getBoundingClientRect(),vh=window.visualViewport?visualViewport.height:innerHeight;
- const d=Math.min(innerHeight*.28,vh*.55)-(r.top+r.height/2);
+ /* a parte da tela que se vê com o teclado aberto pode estar menor e também deslocada */
+ const r=c.getBoundingClientRect(),v=window.visualViewport,vh=v?v.height:innerHeight,top=v?v.offsetTop:0;
+ const d=top+Math.max(110,Math.min(innerHeight*.28,vh*.4))-(r.top+r.height/2);
  if(Math.abs(d)>2){pan+=d;applyBook()}
- if(window.scrollY)scrollTo(0,0);
 }
 function layout(){
  const vh=window.visualViewport?visualViewport.height:innerHeight;
  document.documentElement.style.setProperty('--vh',vh+'px');
+ document.documentElement.style.setProperty('--vt',(window.visualViewport?visualViewport.offsetTop:0)+'px');
+ $('#stage').scrollTop=0;
  placeBooks();
  if($('#reader').hidden||!cur)return;
  const st=$('#stage'),w=st.clientWidth,h=st.clientHeight,nd=w>=680;
  if(nd!==dual){const v=visible(spread);const d=Math.min(Math.max(...v),starts.length);dual=nd;spread=want=spreadOf(d);$('#book').classList.toggle('single',!dual);render()}
  /* com o teclado aberto o livro não encolhe: vale a largura */
  K=Math.max(.1,Math.min((w-24)/(dual?2*W0:W0),touchTyping()?1:(h-16)/H0));
- const bw=$('#bw');bw.style.width=(dual?2*W0:W0)+'px';bw.style.height=H0+'px';applyBook();
+ const bw=$('#bw');bw.style.width=(dual?2*W0:W0)+'px';bw.style.height=H0+'px';applyBook();panToCaret();
  $('#book').style.setProperty('--k',K.toFixed(3));
  $('#book').style.setProperty('--lw',Math.max(1,1.4/(K*(devicePixelRatio||1))).toFixed(2)+'px');
  restQuill();
@@ -1282,7 +1284,7 @@ function take(){const v=ghost.value;if(v!==SENT){if(!v.startsWith(SENT)){if(v.le
 ghost.addEventListener('input',e=>{if(e.isComposing||composing)return;take()});
 ghost.addEventListener('compositionstart',()=>composing=true);
 ghost.addEventListener('compositionend',()=>{composing=false;take()});
-ghost.addEventListener('focus',()=>{$('#reader').classList.add('typing');ghost.value=SENT;try{ghost.setSelectionRange(1,1)}catch(e){}if(coarse.matches){layout();panToCaret();restQuill()}});
+ghost.addEventListener('focus',()=>{$('#reader').classList.add('typing');ghost.value=SENT;try{ghost.setSelectionRange(1,1)}catch(e){}if(coarse.matches){layout();/* o teclado leva um instante para subir */for(const t of [250,600,1000])setTimeout(layout,t)}});
 ghost.addEventListener('blur',()=>{$('#reader').classList.remove('typing');if(coarse.matches){pan=0;layout()}});
 $('#stage').addEventListener('click',e=>{
  const nav=e.target.closest('[data-nav]');if(nav){const d=+nav.dataset.nav;turnTo(want+d).then(()=>{const b=document.querySelector(`#book .pg [data-nav="${d}"]:not(:disabled)`);if(b&&e.detail===0)b.focus()});return}
@@ -1299,7 +1301,7 @@ document.addEventListener('keydown',e=>{
  else if(e.key==='ArrowRight'||e.key==='PageDown'){e.preventDefault();turnTo(want+1)}
 });
 addEventListener('resize',layout);
-if(window.visualViewport)visualViewport.addEventListener('resize',layout);
+if(window.visualViewport){visualViewport.addEventListener('resize',layout);visualViewport.addEventListener('scroll',layout)}
 document.addEventListener('visibilitychange',()=>{if(document.hidden){flushSaves();if(A.ctx)A.ctx.suspend()}else if(A.ctx)A.ctx.resume()});
 addEventListener('pagehide',flushSaves);
 if(document.fonts)document.fonts.addEventListener('loadingdone',()=>{if(cur&&!writing){paginateFrom(0);spread=want=Math.min(spread,lastSpread());render()}else if(!cur)renderTable()});
@@ -1325,7 +1327,12 @@ $('#fRestore').onchange=async e=>{
  }catch(err){toast('Esse arquivo não é uma cópia da Mesa de escrita.',1)}
 };
 if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
-if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+if('serviceWorker' in navigator){
+ const had=!!navigator.serviceWorker.controller;
+ /* versão nova baixada: recarrega a mesa (nunca com um livro aberto) */
+ navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!cur)location.reload()});
+ navigator.serviceWorker.register('sw.js');
+}
 
 /* ---------- início ---------- */
 updToggles();updSpeed();renderTable();
